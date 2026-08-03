@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date, timedelta
 import json
 import math
 import random
@@ -297,8 +298,10 @@ def build_itinerary(
     user: dict[str, Any],
     days: int,
     activities_per_day: int,
+    start_date: str | None = None,
 ) -> list[dict[str, Any]]:
     itinerary = []
+    start = date.fromisoformat(start_date) if start_date else None
     for day_number, day_indexes in enumerate(split_by_day(chromosome, days, activities_per_day), start=1):
         current_lat = user["latitude"]
         current_lon = user["longitude"]
@@ -316,14 +319,14 @@ def build_itinerary(
 
             activities.append(
                 {
-                    "database_place_id": None,
+                    "database_place_id": place.get("database_place_id"),
                     "place_id": place["place_id"],
-                    "osm_place_id": place["place_id"],
+                    "osm_place_id": place.get("osm_place_id") or place["place_id"],
                     "name": place["name"],
                     "category": place["category"],
                     "latitude": place["latitude"],
                     "longitude": place["longitude"],
-                    "image_urls": [],
+                    "image_urls": place.get("image_urls", []),
                     "score": round(candidate.ml_score, 4),
                     "cost": place["cost"],
                     "duration": place["duration"],
@@ -345,6 +348,7 @@ def build_itinerary(
         itinerary.append(
             {
                 "day": day_number,
+                "date": (start + timedelta(days=day_number - 1)).isoformat() if start else None,
                 "total_cost": sum(activity["cost"] for activity in activities),
                 "total_duration": sum(activity["duration"] for activity in activities),
                 "total_travel_time": sum(activity["travel_time_from_previous"] for activity in activities),
@@ -360,6 +364,7 @@ def plan_trip(
     user: dict[str, Any],
     days: int,
     budget: int,
+    start_date: str | None = None,
     max_candidates: int = DEFAULT_MAX_CANDIDATES,
     population_size: int = DEFAULT_POPULATION_SIZE,
     generations: int = DEFAULT_GENERATIONS,
@@ -382,12 +387,14 @@ def plan_trip(
         mutation_rate=mutation_rate,
         seed=seed,
     )
-    itinerary = build_itinerary(best_chromosome, candidates, user, days, activities_per_day)
+    itinerary = build_itinerary(best_chromosome, candidates, user, days, activities_per_day, start_date)
     selected_ids = [activity["place_id"] for day in itinerary for activity in day["activities"]]
 
     return {
         "summary": {
             "algorithm": "machine_learning_scores_with_genetic_algorithm",
+            "start_date": start_date,
+            "end_date": (date.fromisoformat(start_date) + timedelta(days=days - 1)).isoformat() if start_date else None,
             "days": days,
             "pace": pace,
             "budget": budget,
@@ -411,6 +418,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--longitude", type=float, required=True)
     parser.add_argument("--interests", default="historic,nature")
     parser.add_argument("--budget", type=int, default=120)
+    parser.add_argument("--start-date")
     parser.add_argument("--days", type=int, default=3)
     parser.add_argument("--season", default="spring")
     parser.add_argument("--weather", default="sunny")
@@ -436,7 +444,7 @@ def main() -> int:
         "preferred_activity_level": args.preferred_activity_level,
         "pace": args.pace,
     }
-    result = plan_trip(model_artifact, places, user, args.days, args.budget, seed=args.seed)
+    result = plan_trip(model_artifact, places, user, args.days, args.budget, start_date=args.start_date, seed=args.seed)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

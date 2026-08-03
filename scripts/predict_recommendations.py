@@ -61,7 +61,9 @@ def build_features(user: dict[str, Any], place: dict[str, Any]) -> dict[str, Any
         place["latitude"],
         place["longitude"],
     )
-    interest_match = int(place["category"] in set(user["interests"]))
+    user_interests = set(user["interests"])
+    place_interests = set(place.get("interests", []))
+    interest_match = int(place["category"] in user_interests or bool(place_interests & user_interests))
     budget_match = int(place["cost"] <= user["budget"])
     place_season_match = season_match(user["season"], place.get("best_season", "all_year"))
     place_weather_match = weather_match(user["weather"], place["is_outdoor"])
@@ -105,13 +107,13 @@ def score_places(
     for place, probability in zip(places, probabilities):
         scored.append(
             {
-                "database_place_id": None,
+                "database_place_id": place.get("database_place_id"),
                 "place_id": place["place_id"],
-                "osm_place_id": place["place_id"],
+                "osm_place_id": place.get("osm_place_id") or place["place_id"],
                 "name": place["name"],
                 "category": place["category"],
                 "score": round(float(probability), 4),
-                "image_urls": [],
+                "image_urls": place.get("image_urls", []),
             }
         )
 

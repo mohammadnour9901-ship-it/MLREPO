@@ -7,6 +7,7 @@ the Overpass API.
 
 - `data/places.csv`: generated places dataset for Syria.
 - `data/training_dataset.csv`: generated user-place recommendation decisions.
+- `scripts/database_places.py`: reads runtime places from the Laravel database.
 - `scripts/collect_osm_places.py`: reproducible collector script.
 - `scripts/generate_training_dataset.py`: reproducible training dataset generator.
 - `scripts/train_recommender.py`: trains a Random Forest recommendation model.
@@ -16,6 +17,29 @@ the Overpass API.
 - `models/recommender_metrics.json`: evaluation metrics and feature importance.
 - `postman_collection.json`: Postman collection for testing the API.
 - `API_RESPONSE_GUIDE.md`: response guide for the Laravel/frontend developer.
+
+## Runtime Source Of Truth
+
+The API reads runtime places from the Laravel application's MySQL database by default.
+It uses the parent backend database tables such as `places`, `categories`,
+`interest_place`, and `place_images`, while the trained Random Forest model stays
+in `models/recommender_random_forest.joblib`.
+
+Database settings are read from environment variables first. If they are not set,
+the service looks for Laravel `.env` in these common locations:
+
+- `.env`
+- `../nexttrip-backend/.env`
+- `../machinelear/nexttrip-backend/.env`
+- `nexttrip-backend/.env`
+
+You can set a specific backend env path with:
+
+```powershell
+$env:AI_LARAVEL_ENV_PATH="C:\path\to\nexttrip-backend\.env"
+```
+
+Set `AI_PLACES_SOURCE=csv` only for local fallback/testing.
 
 ## Regenerate The Dataset
 
@@ -192,6 +216,7 @@ Example body:
   "longitude": 36.2765,
   "interests": ["historic", "nature"],
   "budget": 120,
+  "start_date": "2026-08-10",
   "days": 2,
   "season": "spring",
   "weather": "sunny",
