@@ -32,6 +32,28 @@ host. If the Laravel internal endpoint uses a shared token, set the same
 
 Set `AI_PLACES_SOURCE=csv` only for local fallback/testing.
 
+### Connection to the Laravel backend (avoiding 503)
+
+The AI service can read places from the Laravel backend (`AI_PLACES_SOURCE=api`,
+the default) or from the bundled CSV (`AI_PLACES_SOURCE=csv`).
+
+```text
+AI_PLACES_SOURCE=api
+AI_BACKEND_PLACES_URL=http://127.0.0.1:8000/api/internal/ai/places
+AI_INTERNAL_TOKEN=            # must match Laravel's AI_INTERNAL_TOKEN
+AI_BACKEND_TIMEOUT=30
+```
+
+> **Important:** The Laravel `php artisan serve` server is single-threaded. The
+> AI service loads places **once at startup** (and on `POST /admin/reload-places`)
+> instead of on every request. This avoids a circular dependency where Laravel
+> waits for the AI service while the AI service waits for Laravel's places API,
+> which caused `503` errors.
+>
+> If Laravel is not running when the AI service starts, it automatically falls
+> back to the bundled `data/places.csv` so the recommendation endpoints keep
+> working. Check `/health` → `places_error` to see the source in use.
+
 ## Regenerate The Dataset
 
 ```powershell

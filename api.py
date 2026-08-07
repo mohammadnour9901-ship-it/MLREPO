@@ -40,13 +40,13 @@ class RecommendationRequest(BaseModel):
 
 
 class TripPlannerRequest(RecommendationRequest):
-    start_date: date
+    start_date: date | None = None
     days: int = Field(default=3, ge=1, le=14)
 
 
 @app.on_event("startup")
 def load_artifacts() -> None:
-    global model_artifact, places
+    global model_artifact
     model_artifact = joblib.load(MODEL_PATH)
     refresh_places(raise_on_error=False)
 
@@ -58,17 +58,31 @@ def load_places() -> list[dict[str, Any]]:
 
 
 def refresh_places(raise_on_error: bool = True) -> None:
+   
     global places, places_error
     try:
         places = load_places()
         places_error = None
     except Exception as exc:
         places_error = str(exc)
-        if raise_on_error:
-            raise HTTPException(
-                status_code=503,
-                detail=f"Places API is not available: {places_error}",
-            ) from exc
+        if PLACES_SOURCE == "api":
+            # Fallback to the bundled CSV so recommendations still work.
+            try:
+                places = read_places(PLACES_PATH)
+                places_error = f"Laravel places API unavailable; using CSV fallback ({len(places)} places). Detail: {places_error}"
+            except Exception as csv_exc:
+                places_error = f"Places API and CSV fallback both failed: {places_error} / {csv_exc}"
+                if raise_on_error:
+                    raise HTTPException(
+                        status_code=503,
+                        detail=f"Places API is not available: {places_error}",
+                    ) from exc
+        else:
+            if raise_on_error:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Places API is not available: {places_error}",
+                ) from exc
 
 
 @app.get("/health")
@@ -96,7 +110,8 @@ def reload_places() -> dict[str, Any]:
 def nearby_recommendations(payload: RecommendationRequest) -> list[dict[str, Any]]:
     if model_artifact is None:
         raise RuntimeError("Model is not loaded")
-    refresh_places(raise_on_error=True)
+    if not places:
+        refresh_places(raise_on_error=True)
 
     user = {
         "latitude": payload.latitude,
@@ -116,7 +131,8 @@ def nearby_recommendations(payload: RecommendationRequest) -> list[dict[str, Any
 def smart_trip_planner(payload: TripPlannerRequest) -> dict[str, Any]:
     if model_artifact is None:
         raise RuntimeError("Model is not loaded")
-    refresh_places(raise_on_error=True)
+    if not places:
+        refresh_places(raise_on_error=True)
 
     user = {
         "latitude": payload.latitude,
@@ -135,5 +151,5 @@ def smart_trip_planner(payload: TripPlannerRequest) -> dict[str, Any]:
         user=user,
         days=payload.days,
         budget=payload.budget,
-        start_date=payload.start_date.isoformat(),
+        start_date=payload.start_date.isoformat() if payload.start_date else None,
     )
