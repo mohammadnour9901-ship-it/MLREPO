@@ -58,31 +58,24 @@ def load_places() -> list[dict[str, Any]]:
 
 
 def refresh_places(raise_on_error: bool = True) -> None:
-   
+
     global places, places_error
     try:
         places = load_places()
         places_error = None
     except Exception as exc:
+        # Never fall back to the bundled OSM CSV: generated plans must only
+        # contain places that exist in the database. Fail loudly instead.
+        places = []
         places_error = str(exc)
-        if PLACES_SOURCE == "api":
-            # Fallback to the bundled CSV so recommendations still work.
-            try:
-                places = read_places(PLACES_PATH)
-                places_error = f"Laravel places API unavailable; using CSV fallback ({len(places)} places). Detail: {places_error}"
-            except Exception as csv_exc:
-                places_error = f"Places API and CSV fallback both failed: {places_error} / {csv_exc}"
-                if raise_on_error:
-                    raise HTTPException(
-                        status_code=503,
-                        detail=f"Places API is not available: {places_error}",
-                    ) from exc
-        else:
-            if raise_on_error:
-                raise HTTPException(
-                    status_code=503,
-                    detail=f"Places API is not available: {places_error}",
-                ) from exc
+        if raise_on_error:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Places source is not available (database places are required "
+                    f"for planning): {places_error}"
+                ),
+            ) from exc
 
 
 @app.get("/health")

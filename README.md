@@ -50,9 +50,11 @@ AI_BACKEND_TIMEOUT=30
 > waits for the AI service while the AI service waits for Laravel's places API,
 > which caused `503` errors.
 >
-> If Laravel is not running when the AI service starts, it automatically falls
-> back to the bundled `data/places.csv` so the recommendation endpoints keep
-> working. Check `/health` → `places_error` to see the source in use.
+> If Laravel is not reachable, the AI service does **not** fall back to
+> `data/places.csv`: generated plans must only contain database places.
+> Recommendation/planner endpoints return `503` until `POST /admin/reload-places`
+> succeeds (or the service is restarted with Laravel running). Check `/health`
+> → `places_error` for details.
 
 ## Regenerate The Dataset
 
